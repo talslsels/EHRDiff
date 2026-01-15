@@ -42,12 +42,30 @@ def add_dimensions(x, n_additional_dims):
     return x
 
 
-def save_checkpoint(ckpt_path, state):
-    saved_state = {'model': state['model'].state_dict(),
-                   'ema': state['ema'].state_dict(),
-                   'optimizer': state['optimizer'].state_dict(),
-                   'step': state['step']}
+def save_checkpoint(ckpt_path, state, privacy_engine=None):
+    # 1. Handle DDP 'module.' prefix
+    # If the model is wrapped in DDP or DPDDP, we save the underlying model
+    model = state['model']
+    if hasattr(model, 'module'):
+        model_state = model.module.state_dict()
+    else:
+        model_state = model.state_dict()
+
+    # 2. Build the state dictionary
+    saved_state = {
+        'model': model_state,
+        'ema': state['ema'].state_dict(),
+        'optimizer': state['optimizer'].state_dict(),
+        'step': state['step']
+    }
+
+    # 3. Add DP Accountant state if available
+    if privacy_engine is not None:
+        saved_state['privacy_accountant'] = privacy_engine.accountant.state_dict()
+
+    # 4. Save to disk
     torch.save(saved_state, ckpt_path)
+
 
 
 def sample_random_batch(EHR_task, sampling_shape, sampler, path, device, n_classes=None, name='sample'):
