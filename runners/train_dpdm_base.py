@@ -93,6 +93,28 @@ def training(config, workdir, mode):
 
     state = dict(model=model, ema=ema, optimizer=optimizer, step=0)
 
+    initial_epoch = 0
+    resume_checkpoint = os.path.join(checkpoint_dir, 'latest_checkpoint.pth') # Or a specific file
+
+    if os.path.exists(resume_checkpoint):
+        logging.info(f"Resuming from checkpoint: {resume_checkpoint}")
+    
+        # Map location ensures it loads correctly even if saved on a different GPU count
+        checkpoint = torch.load(resume_checkpoint, map_location=config.setup.device)
+    
+        # Load the weights and states
+        state['model'].load_state_dict(checkpoint['model'])
+        state['optimizer'].load_state_dict(checkpoint['optimizer'])
+        state['ema'].load_state_dict(checkpoint['ema'])
+        state['step'] = checkpoint['step']
+    
+        # Calculate which epoch to start from based on the step and dataset size
+        # This prevents starting back at Epoch 0
+        steps_per_epoch = len(dataset_loader)
+        initial_epoch = state['step'] // steps_per_epoch
+    
+        logging.info(f"Resumed at Step {state['step']}, Epoch {initial_epoch}")
+    
     if config.setup.global_rank == 0:
         model_parameters = filter(
             lambda p: p.requires_grad, model.parameters())
